@@ -19,6 +19,12 @@ use std::borrow::Borrow;
 use std::io::Read;
 use std::ops::{Deref, DerefMut};
 
+/// Maximum content length allowed when parsing from a stream.
+/// Prevents denial-of-service via a malicious length field that would cause
+/// the parser to allocate an unreasonable amount of memory before reading
+/// any content bytes. 256 MiB covers all practical ASN.1 data structures.
+const MAX_CONTENTS_LENGTH: usize = 256 * 1024 * 1024;
+
 /// `Der` owns [`DerRef`] and represents ASN.1 DER.
 ///
 /// The structure of `Der` is similar to that of `Vec<u8>`.
@@ -177,6 +183,10 @@ impl Der {
                 Length::Indefinite => return Err(Error::IndefiniteLength),
                 Length::Definite(length) => length,
             };
+
+        if contents_length > MAX_CONTENTS_LENGTH {
+            return Err(Error::OverFlow);
+        }
 
         let id_length_len = writeable.len();
         let total_length = id_length_len + contents_length;
