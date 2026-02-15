@@ -574,8 +574,15 @@ where
     }
 
     fn write_der_contents<W: ?Sized + Write>(&self, buffer: &mut W) -> Result<(), Error> {
+        // DER SET requires elements in canonical (sorted by encoding) order.
+        let mut encoded: Vec<Vec<u8>> = Vec::with_capacity(self.len());
         for t in self.iter() {
-            crate::write_der(t, buffer)?;
+            let der = crate::to_der(t)?;
+            encoded.push(Vec::from(der.as_ref() as &[u8]));
+        }
+        encoded.sort();
+        for elem in &encoded {
+            buffer.write_all(elem)?;
         }
         Ok(())
     }
@@ -599,7 +606,11 @@ where
     }
 
     fn write_der_contents<W: ?Sized + Write>(&self, buffer: &mut W) -> Result<(), Error> {
+        // DER SET requires elements in canonical (sorted by encoding) order.
+        let mut encoded: Vec<Vec<u8>> = Vec::with_capacity(self.len());
         for (k, v) in self.iter() {
+            let mut entry = Vec::new();
+
             let (k_len, der_k) = match der_len(k)? {
                 Some(k_len) => (k_len, None),
                 None => {
@@ -620,20 +631,26 @@ where
             let contents_len = k_len + v_len;
             let length = Length::Definite(contents_len);
 
-            buffer.write_all(IdRef::sequence().as_ref())?;
-            buffer.write_all(length.to_bytes().as_ref())?;
+            entry.extend_from_slice(IdRef::sequence().as_ref());
+            entry.extend_from_slice(length.to_bytes().as_ref());
 
             if let Some(der_k) = der_k {
-                buffer.write_all(der_k.as_ref())?;
+                entry.extend_from_slice(der_k.as_ref());
             } else {
-                crate::write_der(k, buffer)?;
+                crate::write_der(k, &mut entry)?;
             }
 
             if let Some(der_v) = der_v {
-                buffer.write_all(der_v.as_ref())?;
+                entry.extend_from_slice(der_v.as_ref());
             } else {
-                crate::write_der(v, buffer)?;
+                crate::write_der(v, &mut entry)?;
             }
+
+            encoded.push(entry);
+        }
+        encoded.sort();
+        for elem in &encoded {
+            buffer.write_all(elem)?;
         }
 
         Ok(())
