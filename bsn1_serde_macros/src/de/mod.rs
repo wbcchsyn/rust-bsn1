@@ -192,9 +192,28 @@ fn do_deserialize_enum(
     let mut from_ders = Vec::new();
     let mut arm_id_slices = Vec::new();
 
+    let mut seen_ids: Vec<(String, String)> = Vec::new();
+
     for variant in data.variants.into_iter() {
+        let variant_name = variant.ident.to_string();
         let variant = DataContainer::try_from((enum_name.clone(), variant))?;
         let id_slice = variant.id_slice()?;
+        let id_str = id_slice.to_string();
+
+        // Check for overlapping IDs at compile time
+        if let Some((prev_variant, _)) = seen_ids.iter().find(|(_, prev_id)| prev_id == &id_str) {
+            return Err(syn::Error::new_spanned(
+                enum_name,
+                format!(
+                    "enum variants `{}` and `{}` have the same ASN.1 identifier, \
+                     making deserialization ambiguous. Use #[bsn1_serde(id = ...)] \
+                     or tag attributes to assign distinct identifiers.",
+                    prev_variant, variant_name,
+                ),
+            ));
+        }
+        seen_ids.push((variant_name, id_str));
+
         let from_ber = variant.from_ber_contents(&length, &contents)?;
         let from_der = variant.from_der_contents(&contents)?;
 
