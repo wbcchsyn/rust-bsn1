@@ -381,14 +381,28 @@ impl BerRef {
     /// assert_eq!(ber.contents().as_ref() as &[u8], "Boo".as_bytes());
     /// ```
     pub fn disassemble_mut(&mut self) -> (&mut IdRef, Length, &mut ContentsRef) {
-        let (id, length, contents) = self.disassemble();
+        let id_len = {
+            let mut bytes: &[u8] = &self.bytes;
+            let id = unsafe { identifier_ref::parse_id_unchecked(&mut bytes) };
+            id.as_ref().len()
+        };
+        let length_len = {
+            let mut bytes: &[u8] = &self.bytes[id_len..];
+            let _ = unsafe { length::parse_length_unchecked(&mut bytes) };
+            self.bytes.len() - id_len - bytes.len()
+        };
+        let length = {
+            let mut bytes: &[u8] = &self.bytes[id_len..];
+            unsafe { length::parse_length_unchecked(&mut bytes) }
+        };
 
-        let id_ptr = id as *const IdRef;
-        let id_ptr = id_ptr as *mut IdRef;
-        let contents_ptr = contents as *const ContentsRef;
-        let contents_ptr = contents_ptr as *mut ContentsRef;
+        let (id_bytes, rest) = self.bytes.split_at_mut(id_len);
+        let (_length_bytes, contents_bytes) = rest.split_at_mut(length_len);
 
-        unsafe { (&mut *id_ptr, length, &mut *contents_ptr) }
+        let id = unsafe { IdRef::from_mut_bytes_unchecked(id_bytes) };
+        let contents: &mut ContentsRef = contents_bytes.into();
+
+        (id, length, contents)
     }
 }
 
