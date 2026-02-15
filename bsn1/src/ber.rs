@@ -19,6 +19,12 @@ use std::borrow::Borrow;
 use std::io::Read;
 use std::ops::{Deref, DerefMut};
 
+/// Maximum content length allowed when parsing from a stream.
+/// Prevents denial-of-service via a malicious length field that would cause
+/// the parser to allocate an unreasonable amount of memory before reading
+/// any content bytes. 256 MiB covers all practical ASN.1 data structures.
+const MAX_CONTENTS_LENGTH: usize = 256 * 1024 * 1024;
+
 /// `Ber` owns [`BerRef`] and represents a BER.
 ///
 /// The structure of `Ber` is similar to that of `Vec<u8>`.
@@ -323,6 +329,9 @@ impl Ber {
 
         match unsafe { crate::misc::parse_id_length(readable, writeable)? } {
             Length::Definite(length) => {
+                if length > MAX_CONTENTS_LENGTH {
+                    return Err(Error::OverFlow);
+                }
                 writeable.reserve(length);
                 let current_len = writeable.len();
                 unsafe { writeable.set_len(current_len + length) };
