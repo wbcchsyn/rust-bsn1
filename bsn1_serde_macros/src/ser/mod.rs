@@ -79,11 +79,15 @@ fn do_into_serialize(ty: &syn::Path) -> syn::Result<TokenStream> {
         }
 
         fn id_len(&self) -> #Result<#Option<usize>, #Error> {
-            #Result::Ok(#Option::None)
+            let this: Self = #Clone::clone(self);
+            let this: #ty = #Into::into(this);
+            #Serialize::id_len(&this)
         }
 
         fn der_contents_len(&self) -> #Result<#Option<usize>, #Error> {
-            #Result::Ok(#Option::None)
+            let this: Self = #Clone::clone(self);
+            let this: #ty = #Into::into(this);
+            #Serialize::der_contents_len(&this)
         }
     })
 }
@@ -108,11 +112,13 @@ fn do_to_serialize(to_fn: &syn::Path) -> syn::Result<TokenStream> {
         }
 
         fn id_len(&self) -> #Result<#Option<usize>, #Error> {
-            #Result::Ok(#Option::None)
+            let this = #to_fn(self);
+            #Serialize::id_len(&this)
         }
 
         fn der_contents_len(&self) -> #Result<#Option<usize>, #Error> {
-            #Result::Ok(#Option::None)
+            let this = #to_fn(self);
+            #Serialize::der_contents_len(&this)
         }
     })
 }
