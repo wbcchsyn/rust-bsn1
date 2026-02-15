@@ -36,6 +36,7 @@ use std::ops::{Deref, DerefMut};
 /// however, the holding octets will be invalid as a BER then.
 /// Such octets can not be parsed as a BER again.
 #[derive(Debug, Clone, Eq, Hash)]
+#[repr(transparent)]
 pub struct Ber {
     buffer: Buffer,
 }
