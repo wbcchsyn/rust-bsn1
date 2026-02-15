@@ -229,16 +229,21 @@ impl Length {
 
 impl PartialEq for Length {
     fn eq(&self, other: &Self) -> bool {
-        self.is_definite() && self.definite() == other.definite()
+        match (self, other) {
+            (Self::Indefinite, Self::Indefinite) => true,
+            (Self::Definite(a), Self::Definite(b)) => a == b,
+            _ => false,
+        }
     }
 }
 
 impl PartialOrd for Length {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        let this = self.definite()?;
-        let other = other.definite()?;
-
-        Some(this.cmp(&other))
+        match (self, other) {
+            (Self::Indefinite, Self::Indefinite) => Some(Ordering::Equal),
+            (Self::Definite(a), Self::Definite(b)) => Some(a.cmp(b)),
+            _ => None,
+        }
     }
 }
 
