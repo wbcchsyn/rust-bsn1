@@ -25,6 +25,7 @@ use std::ops::{Deref, DerefMut};
 ///
 /// User can access the inner [`DerRef`] via the `Deref` and `DerefMut` implementation.
 #[derive(Debug, Clone, Eq, Hash)]
+#[repr(transparent)]
 pub struct Der {
     buffer: Buffer,
 }
