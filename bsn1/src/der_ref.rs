@@ -91,11 +91,12 @@ impl DerRef {
     /// }
     /// ```
     pub fn parse<'a>(bytes: &mut &'a [u8]) -> Result<&'a Self, Error> {
-        let init_bytes = *bytes;
-        Self::do_parse(bytes)?;
+        let mut readable = *bytes;
+        Self::do_parse(&mut readable)?;
 
-        let total_len = init_bytes.len() - bytes.len();
-        let read = &init_bytes[..total_len];
+        let total_len = bytes.len() - readable.len();
+        let read = &bytes[..total_len];
+        *bytes = readable;
         unsafe { Ok(Self::from_bytes_unchecked(read)) }
     }
 
@@ -443,6 +444,16 @@ mod tests {
             assert_eq!(der, parsed);
             assert_eq!(bytes.len(), 0);
         }
+    }
+
+    #[test]
+    fn parse_preserves_bytes_on_error() {
+        // Truncated DER: valid tag (0x30 = SEQUENCE) + length 10, but only 3 content bytes
+        let truncated: &[u8] = &[0x30, 0x0A, 0x01, 0x02, 0x03];
+        let mut bytes = truncated;
+        assert!(DerRef::parse(&mut bytes).is_err());
+        // bytes must not be advanced on parse failure
+        assert_eq!(bytes, truncated);
     }
 
     #[test]

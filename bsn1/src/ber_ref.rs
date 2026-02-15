@@ -86,16 +86,18 @@ impl BerRef {
     /// }
     /// ```
     pub fn parse<'a>(bytes: &mut &'a [u8]) -> Result<&'a Self, Error> {
-        let init_bytes = *bytes;
+        let mut readable = *bytes;
         let mut stack_depth: isize = 0;
 
         while {
-            stack_depth += Self::do_parse(bytes)? as isize;
+            stack_depth += Self::do_parse(&mut readable)? as isize;
             stack_depth > 0
         } {}
 
-        let total_len = init_bytes.len() - bytes.len();
-        unsafe { Ok(Self::from_bytes_unchecked(&init_bytes[..total_len])) }
+        let total_len = bytes.len() - readable.len();
+        let read = &bytes[..total_len];
+        *bytes = readable;
+        unsafe { Ok(Self::from_bytes_unchecked(read)) }
     }
 
     /// Parses `bytes` starting with octets of 'ASN.1 BER' and returns a mutable reference to
@@ -450,6 +452,16 @@ mod tests {
             assert_eq!(ber, parsed);
             assert_eq!(bytes.len(), 0);
         }
+    }
+
+    #[test]
+    fn parse_preserves_bytes_on_error() {
+        // Truncated BER: valid tag (0x30 = SEQUENCE) + length 10, but only 3 content bytes
+        let truncated: &[u8] = &[0x30, 0x0A, 0x01, 0x02, 0x03];
+        let mut bytes = truncated;
+        assert!(BerRef::parse(&mut bytes).is_err());
+        // bytes must not be advanced on parse failure
+        assert_eq!(bytes, truncated);
     }
 
     #[test]
