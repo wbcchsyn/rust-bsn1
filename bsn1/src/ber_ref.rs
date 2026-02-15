@@ -86,16 +86,18 @@ impl BerRef {
     /// }
     /// ```
     pub fn parse<'a>(bytes: &mut &'a [u8]) -> Result<&'a Self, Error> {
-        let init_bytes = *bytes;
+        let mut readable = *bytes;
         let mut stack_depth: isize = 0;
 
         while {
-            stack_depth += Self::do_parse(bytes)? as isize;
+            stack_depth += Self::do_parse(&mut readable)? as isize;
             stack_depth > 0
         } {}
 
-        let total_len = init_bytes.len() - bytes.len();
-        unsafe { Ok(Self::from_bytes_unchecked(&init_bytes[..total_len])) }
+        let total_len = bytes.len() - readable.len();
+        let read = &bytes[..total_len];
+        *bytes = readable;
+        unsafe { Ok(Self::from_bytes_unchecked(read)) }
     }
 
     /// Parses `bytes` starting with octets of 'ASN.1 BER' and returns a mutable reference to
@@ -381,14 +383,28 @@ impl BerRef {
     /// assert_eq!(ber.contents().as_ref() as &[u8], "Boo".as_bytes());
     /// ```
     pub fn disassemble_mut(&mut self) -> (&mut IdRef, Length, &mut ContentsRef) {
-        let (id, length, contents) = self.disassemble();
+        let id_len = {
+            let mut bytes: &[u8] = &self.bytes;
+            let id = unsafe { identifier_ref::parse_id_unchecked(&mut bytes) };
+            id.as_ref().len()
+        };
+        let length_len = {
+            let mut bytes: &[u8] = &self.bytes[id_len..];
+            let _ = unsafe { length::parse_length_unchecked(&mut bytes) };
+            self.bytes.len() - id_len - bytes.len()
+        };
+        let length = {
+            let mut bytes: &[u8] = &self.bytes[id_len..];
+            unsafe { length::parse_length_unchecked(&mut bytes) }
+        };
 
-        let id_ptr = id as *const IdRef;
-        let id_ptr = id_ptr as *mut IdRef;
-        let contents_ptr = contents as *const ContentsRef;
-        let contents_ptr = contents_ptr as *mut ContentsRef;
+        let (id_bytes, rest) = self.bytes.split_at_mut(id_len);
+        let (_length_bytes, contents_bytes) = rest.split_at_mut(length_len);
 
-        unsafe { (&mut *id_ptr, length, &mut *contents_ptr) }
+        let id = unsafe { IdRef::from_mut_bytes_unchecked(id_bytes) };
+        let contents: &mut ContentsRef = contents_bytes.into();
+
+        (id, length, contents)
     }
 }
 
@@ -436,6 +452,16 @@ mod tests {
             assert_eq!(ber, parsed);
             assert_eq!(bytes.len(), 0);
         }
+    }
+
+    #[test]
+    fn parse_preserves_bytes_on_error() {
+        // Truncated BER: valid tag (0x30 = SEQUENCE) + length 10, but only 3 content bytes
+        let truncated: &[u8] = &[0x30, 0x0A, 0x01, 0x02, 0x03];
+        let mut bytes = truncated;
+        assert!(BerRef::parse(&mut bytes).is_err());
+        // bytes must not be advanced on parse failure
+        assert_eq!(bytes, truncated);
     }
 
     #[test]
