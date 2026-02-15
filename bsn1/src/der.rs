@@ -112,6 +112,10 @@ impl Der {
             let dst = dst.add(id.len());
             dst.copy_from_nonoverlapping(length_.as_ptr(), length_.len());
 
+            // Zero-initialize the contents area to avoid exposing uninitialized memory
+            let contents_dst = buffer.as_mut_ptr().add(id.len() + length_.len());
+            contents_dst.write_bytes(0, length);
+
             buffer.set_len(total_len);
         }
 
