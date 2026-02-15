@@ -713,11 +713,21 @@ where
         return Err(Error::RedundantBytes);
     }
 
+    // ASN.1 identifiers with long-form tags encode the tag number in base-128.
+    // Cap the total identifier length to prevent unbounded memory allocation
+    // when parsing from a stream. 1024 bytes allows tag numbers up to 2^(7*1022),
+    // far exceeding any practical use.
+    const MAX_ID_LEN: usize = 1024;
+
     for i in 2.. {
         write_u8(writeable, octet)?;
 
         if octet & MORE_FLAG != MORE_FLAG {
             return Ok(i);
+        }
+
+        if i >= MAX_ID_LEN {
+            return Err(Error::OverFlow);
         }
 
         octet = read_u8(readable)?;
