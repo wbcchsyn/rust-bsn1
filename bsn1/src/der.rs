@@ -185,16 +185,8 @@ impl Der {
         unsafe { writeable.set_len(total_length) };
 
         let buffer = &mut writeable.as_mut_slice()[id_length_len..];
-        match readable.read(buffer) {
-            Err(e) => Err(e.into()),
-            Ok(read) => {
-                if read < contents_length {
-                    Err(Error::UnterminatedBytes)
-                } else {
-                    Ok(Self { buffer: writeable })
-                }
-            }
-        }
+        readable.read_exact(buffer).map_err(Error::from)?;
+        Ok(Self { buffer: writeable })
     }
 
     /// Builds a new instance holding `bytes` without any check.
@@ -914,6 +906,39 @@ mod tests {
             let der_ref = DerRef::parse(&mut der.as_ref()).unwrap();
             assert_eq!(der_ref, &der as &DerRef);
         }
+    }
+
+    #[test]
+    fn parse_from_chunked_stream() {
+        use std::io::Read;
+
+        struct ChunkedReader<'a> {
+            data: &'a [u8],
+            chunk_size: usize,
+        }
+
+        impl<'a> Read for ChunkedReader<'a> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if self.data.is_empty() {
+                    return Ok(0);
+                }
+                let n = buf.len().min(self.chunk_size).min(self.data.len());
+                buf[..n].copy_from_slice(&self.data[..n]);
+                self.data = &self.data[n..];
+                Ok(n)
+            }
+        }
+
+        let contents: Vec<u8> = (0..100).collect();
+        let der = Der::from(&contents[..]);
+        let bytes: Vec<u8> = Vec::from(der.as_ref() as &[u8]);
+
+        let mut reader = ChunkedReader {
+            data: &bytes,
+            chunk_size: 1,
+        };
+        let parsed = Der::parse(&mut reader).unwrap();
+        assert_eq!(parsed, der);
     }
 
     #[test]
