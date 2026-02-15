@@ -304,11 +304,18 @@ impl Ber {
     where
         R: ?Sized + Read,
     {
+        // Maximum nesting depth for indefinite-length BER. Prevents stack-like
+        // resource exhaustion from deeply nested constructions in malicious input.
+        const MAX_NESTING_DEPTH: isize = 128;
+
         let mut buffer = Buffer::new();
         let mut stack_depth: isize = 0;
 
         while {
             stack_depth += Self::do_parse(readable, &mut buffer)? as isize;
+            if stack_depth > MAX_NESTING_DEPTH {
+                return Err(Error::OverFlow);
+            }
             stack_depth > 0
         } {}
 
